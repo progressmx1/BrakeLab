@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BrakeLab</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; }
+  canvas { display: block; width: 100vw; height: calc(100vh - 44px); }
+  .key { display: inline-block; width: 120px; height: 10px;
+         background: linear-gradient(to right, #555, #ff2020); }
+</style>
+</head>
+<body>
+<header>
+  <strong>BrakeLab</strong>
+  <select id="lap"></select>
+  <span>brake 0 <span class="key"></span> 1</span>
+</header>
+<canvas id="map"></canvas>
+<script>
+const LAPS = '/data/laps/';
+const sel = document.getElementById('lap');
+const canvas = document.getElementById('map');
+
+// python -m http.server gives an HTML directory listing. Find the index files in it,
+// then read each index: file,lap,time_ms,invalid.
+async function listLaps() {
+  const html = await (await fetch(LAPS)).text();
+  const indexes = [...html.matchAll(/href="([^"]+_index\.csv)"/g)].map(m => decodeURIComponent(m[1])).sort();
+  const laps = [];
+  for (const idx of indexes) {
+    const lines = (await (await fetch(LAPS + idx)).text()).trim().split('\n').slice(1);
+    const rows = lines.map(l => l.trim().split(',')).map(([file, lap, ms, invalid]) => ({ file, lap, ms: +ms, invalid: invalid === '1' }));
+    const best = Math.min(...rows.filter(r => !r.invalid).map(r => r.ms));
+    for (const r of rows) {
+      const t = `${Math.floor(r.ms / 60000)}:${((r.ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
+      const label = `${idx.replace('_index.csv', '')}  lap ${r.lap}  ${t}${r.invalid ? '  invalid' : ''}${r.ms === best ? '  best' : ''}`;
+      laps.push({ file: r.file, label });
+    }
+  }
+  return laps;
+}
+
+async function loadLap(name) {
+  const [head, ...lines] = (await (await fetch(LAPS + name)).text()).trim().split('\n');
+  const cols = head.trim().split(',');
+  return lines.map(l => {
+    const v = l.split(',').map(Number);
+    return Object.fromEntries(cols.map((c, i) => [c, v[i]]));
+  });
+}
+
+function brakeColour(b) {
+  b = Math.min(Math.max(b, 0), 1);
+  const r = Math.round(85 + 170 * b), g = Math.round(85 - 53 * b), bl = Math.round(85 - 53 * b);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function draw(rows) {
+  const dpr = devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (rows.length < 2) return;
+
+  // Top view: X to the right, Z down (canvas y = +z). With Z up, the clockwise
+  // tracks (Albert Park, Spa) were drawn counter-clockwise, so the map was a mirror image.
+  const xs = rows.map(r => r.x), zs = rows.map(r => r.z);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const pad = 30 * dpr;
+  const s = Math.min((canvas.width - 2 * pad) / (maxX - minX || 1),
+                     (canvas.height - 2 * pad) / (maxZ - minZ || 1));
+  const ox = (canvas.width - s * (maxX - minX)) / 2;
+  const oy = (canvas.height - s * (maxZ - minZ)) / 2;
+  const px = x => ox + s * (x - minX);
+  const py = z => oy + s * (z - minZ);
+
+  ctx.lineWidth = 4 * dpr;
+  ctx.lineCap = 'round';
+  for (let i = 1; i < rows.length; i++) {
+    ctx.strokeStyle = brakeColour(rows[i].brake);
+    ctx.beginPath();
+    ctx.moveTo(px(rows[i - 1].x), py(rows[i - 1].z));
+    ctx.lineTo(px(rows[i].x), py(rows[i].z));
+    ctx.stroke();
+  }
+  // Start point.
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(px(rows[0].x), py(rows[0].z), 6 * dpr, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
+let current = [];
+sel.onchange = async () => draw(current = await loadLap(sel.value));
+onresize = () => draw(current);
+
+listLaps().then(laps => {
+  sel.innerHTML = laps.map(l => `<option value="${l.file}">${l.label}</option>`).join('');
+  if (laps.length) sel.onchange();
+});
+</script>
+</body>
+</html>
