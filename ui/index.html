@@ -4,104 +4,134 @@
 <meta charset="utf-8">
 <title>BrakeLab</title>
 <style>
-  body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; }
-  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; }
-  canvas { display: block; width: 100vw; height: calc(100vh - 44px); }
-  .key { display: inline-block; width: 120px; height: 10px;
-         background: linear-gradient(to right, #555, #ff2020); }
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --raised: #222222;
+    --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.10);
+    --lap: #338ced; --ref: #e76624; --good: #53c556; --bad: #eb6263;
+    font: 14px system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .5px; margin-right: auto; }
+  .brand span { color: var(--lap); }
+  label.pick { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  select, input, textarea, button { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--lap); border-color: var(--lap); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  main { padding: 16px 20px; display: grid; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  header { flex-wrap: wrap; }
+  header select { max-width: 320px; }
+  @media (max-width: 1100px) { .row { grid-template-columns: 1fr; } #map { height: 420px; } }
+  .tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+  .tile { padding: 12px 14px; }
+  .tile .k { color: var(--ink2); font-size: 12px; }
+  .tile .v { font-size: 22px; font-weight: 600; margin-top: 4px; }
+  .tile .s { color: var(--ink2); font-size: 12px; margin-top: 2px; }
+  .row { display: grid; grid-template-columns: minmax(360px, 2fr) 3fr; gap: 16px; }
+  .card { padding: 12px 14px; position: relative; }
+  .card h2 { margin: 0; font-size: 13px; font-weight: 600; }
+  .card .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .card .bar .hint { color: var(--ink2); font-size: 12px; margin-left: auto; }
+  .seg { display: inline-flex; background: var(--raised); border-radius: 8px; padding: 2px; }
+  .seg button { border: 0; background: none; padding: 4px 10px; color: var(--ink2); }
+  .seg button.on { background: var(--surface); color: var(--ink); }
+  canvas { display: block; width: 100%; }
+  #map { height: 520px; }
+  #stack { height: 600px; cursor: crosshair; }
+  .legend { display: flex; gap: 14px; color: var(--ink2); font-size: 12px; align-items: center; }
+  .ramp { width: 90px; height: 8px; border-radius: 4px; display: inline-block; }
+  #tip { position: absolute; pointer-events: none; background: #0b0b0bee; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; min-width: 170px; }
+  #tip table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  #tip td { padding: 1px 0 1px 10px; text-align: right; }
+  #tip td:first-child { text-align: left; padding-left: 0; color: var(--ink2); }
+  .ai .controls { display: flex; gap: 10px; align-items: flex-start; }
+  .ai textarea { flex: 1; min-height: 56px; resize: vertical; }
+  #answer { margin-top: 12px; line-height: 1.5; color: var(--ink); max-width: 980px; }
+  #answer h4 { margin: 14px 0 4px; font-size: 14px; }
+  #answer:empty::before { content: "Select a lap and a reference, then ask the engineer."; color: var(--ink2); }
+  .muted { color: var(--ink2); font-size: 12px; }
+  dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; width: 460px; }
+  dialog::backdrop { background: #000a; }
+  dialog .f { display: grid; gap: 4px; margin: 12px 0; }
+  dialog .f span { color: var(--ink2); font-size: 12px; }
+  dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 </style>
 </head>
 <body>
 <header>
-  <strong>BrakeLab</strong>
-  <select id="lap"></select>
-  <span>brake 0 <span class="key"></span> 1</span>
+  <div class="brand">Brake<span>Lab</span></div>
+  <label class="pick"><i class="swatch" style="background:var(--lap)"></i>Lap <select id="lapSel"></select></label>
+  <label class="pick"><i class="swatch" style="background:var(--ref)"></i>Reference <select id="refSel"></select></label>
+  <button id="settingsBtn" title="AI settings">AI settings</button>
 </header>
-<canvas id="map"></canvas>
-<script>
-const LAPS = '/data/laps/';
-const sel = document.getElementById('lap');
-const canvas = document.getElementById('map');
 
-// python -m http.server gives an HTML directory listing. Find the index files in it,
-// then read each index: file,lap,time_ms,invalid.
-async function listLaps() {
-  const html = await (await fetch(LAPS)).text();
-  const indexes = [...html.matchAll(/href="([^"]+_index\.csv)"/g)].map(m => decodeURIComponent(m[1])).sort();
-  const laps = [];
-  for (const idx of indexes) {
-    const lines = (await (await fetch(LAPS + idx)).text()).trim().split('\n').slice(1);
-    const rows = lines.map(l => l.trim().split(',')).map(([file, lap, ms, invalid]) => ({ file, lap, ms: +ms, invalid: invalid === '1' }));
-    const best = Math.min(...rows.filter(r => !r.invalid).map(r => r.ms));
-    for (const r of rows) {
-      const t = `${Math.floor(r.ms / 60000)}:${((r.ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
-      const label = `${idx.replace('_index.csv', '')}  lap ${r.lap}  ${t}${r.invalid ? '  invalid' : ''}${r.ms === best ? '  best' : ''}`;
-      laps.push({ file: r.file, label });
-    }
-  }
-  return laps;
-}
+<main>
+  <section class="tiles" id="tiles"></section>
 
-async function loadLap(name) {
-  const [head, ...lines] = (await (await fetch(LAPS + name)).text()).trim().split('\n');
-  const cols = head.trim().split(',');
-  return lines.map(l => {
-    const v = l.split(',').map(Number);
-    return Object.fromEntries(cols.map((c, i) => [c, v[i]]));
-  });
-}
+  <section class="row">
+    <div class="card">
+      <div class="bar">
+        <h2>Track</h2>
+        <div class="seg" id="mapMode">
+          <button data-m="delta" class="on">Time gain / loss</button>
+          <button data-m="brake">Brake</button>
+          <button data-m="speed">Speed</button>
+        </div>
+      </div>
+      <canvas id="map"></canvas>
+      <div class="legend" id="mapLegend"></div>
+    </div>
 
-function brakeColour(b) {
-  b = Math.min(Math.max(b, 0), 1);
-  const r = Math.round(85 + 170 * b), g = Math.round(85 - 53 * b), bl = Math.round(85 - 53 * b);
-  return `rgb(${r},${g},${bl})`;
-}
+    <div class="card">
+      <div class="bar">
+        <h2>Telemetry</h2>
+        <div class="legend">
+          <span><i class="swatch" style="background:var(--lap)"></i> Lap</span>
+          <span><i class="swatch" style="background:var(--ref)"></i> Reference</span>
+        </div>
+        <span class="hint">Drag to zoom · double-click to reset</span>
+      </div>
+      <canvas id="stack"></canvas>
+      <div id="tip"></div>
+    </div>
+  </section>
 
-function draw(rows) {
-  const dpr = devicePixelRatio || 1;
-  canvas.width = canvas.clientWidth * dpr;
-  canvas.height = canvas.clientHeight * dpr;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (rows.length < 2) return;
+  <section class="card ai">
+    <div class="bar">
+      <h2>AI race engineer</h2>
+      <span class="muted" id="aiModel"></span>
+      <span class="hint" id="aiSize"></span>
+    </div>
+    <div class="controls">
+      <textarea id="question">Where do I lose time under braking compared with the reference? For each braking zone, give the distance, what I did differently (brake point, peak pressure, release, minimum speed), and one concrete fix.</textarea>
+      <button class="primary" id="askBtn">Analyse</button>
+    </div>
+    <div id="answer"></div>
+  </section>
+</main>
 
-  // Top view: X to the right, Z down (canvas y = +z). With Z up, the clockwise
-  // tracks (Albert Park, Spa) were drawn counter-clockwise, so the map was a mirror image.
-  const xs = rows.map(r => r.x), zs = rows.map(r => r.z);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
-  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
-  const pad = 30 * dpr;
-  const s = Math.min((canvas.width - 2 * pad) / (maxX - minX || 1),
-                     (canvas.height - 2 * pad) / (maxZ - minZ || 1));
-  const ox = (canvas.width - s * (maxX - minX)) / 2;
-  const oy = (canvas.height - s * (maxZ - minZ)) / 2;
-  const px = x => ox + s * (x - minX);
-  const py = z => oy + s * (z - minZ);
+<dialog id="settings">
+  <h2 style="margin:0;font-size:16px">AI settings</h2>
+  <p class="muted">The keys stay in this browser (localStorage for this local page). The page sends a key only to its own provider.</p>
+  <label class="f"><span>Anthropic API key</span><input id="keyAnthropic" type="password" autocomplete="off"></label>
+  <label class="f"><span>OpenAI API key</span><input id="keyOpenai" type="password" autocomplete="off"></label>
+  <label class="f"><span>Provider</span>
+    <select id="provider"><option value="anthropic">Anthropic (Claude)</option><option value="openai">OpenAI (ChatGPT)</option></select>
+  </label>
+  <label class="f"><span>Model</span><select id="model"></select></label>
+  <p class="muted" id="modelMsg"></p>
+  <div class="btns">
+    <button id="loadModels">Load models</button>
+    <button class="primary" id="saveSettings">Save</button>
+  </div>
+</dialog>
 
-  ctx.lineWidth = 4 * dpr;
-  ctx.lineCap = 'round';
-  for (let i = 1; i < rows.length; i++) {
-    ctx.strokeStyle = brakeColour(rows[i].brake);
-    ctx.beginPath();
-    ctx.moveTo(px(rows[i - 1].x), py(rows[i - 1].z));
-    ctx.lineTo(px(rows[i].x), py(rows[i].z));
-    ctx.stroke();
-  }
-  // Start point.
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(px(rows[0].x), py(rows[0].z), 6 * dpr, 0, 2 * Math.PI);
-  ctx.fill();
-}
-
-let current = [];
-sel.onchange = async () => draw(current = await loadLap(sel.value));
-onresize = () => draw(current);
-
-listLaps().then(laps => {
-  sel.innerHTML = laps.map(l => `<option value="${l.file}">${l.label}</option>`).join('');
-  if (laps.length) sel.onchange();
-});
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
