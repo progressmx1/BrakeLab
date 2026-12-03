@@ -2,80 +2,252 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BrakeLab</title>
+<!-- Fonts: Inter (text), Space Grotesk (numbers and titles). System fonts are the fallback when offline. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: dark;
-    --page: #0b0b0b; --surface: #191919; --raised: #222222;
-    --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
-    --border: rgba(255,255,255,0.10);
+    --page: #0b0b0b; --surface: rgba(24,24,24,0.72); --raised: #202020;
+    --ink: #efefef; --ink2: #9c9c9c; --ink3: #6b6b6b; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.08);
     --lap: #338ced; --ref: #e76624; --good: #53c556; --bad: #eb6263;
-    font: 14px system-ui, -apple-system, "Segoe UI", sans-serif;
+    --display: "Space Grotesk", system-ui, sans-serif;
+    --ease: cubic-bezier(.2,.8,.2,1);
+    font: 14px "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--ink); }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
-  .brand { font-weight: 700; font-size: 16px; letter-spacing: .5px; margin-right: auto; }
+  body {
+    margin: 0; color: var(--ink); min-height: 100vh;
+    background:
+      radial-gradient(1100px 480px at 12% -8%, rgba(51,140,237,0.11), transparent 70%),
+      radial-gradient(900px 420px at 100% -4%, rgba(231,102,36,0.07), transparent 70%),
+      var(--page);
+  }
+  .num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+
+  /* ---------- header ---------- */
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px;
+    padding: 12px 24px; border-bottom: 1px solid var(--border);
+    background: rgba(11,11,11,0.72); backdrop-filter: blur(14px);
+  }
+  .brand { font: 700 17px var(--display); letter-spacing: .3px; display: flex; align-items: center; }
+  .brand::before { content: ""; margin-right: 8px; width: 10px; height: 18px; border-radius: 3px; background: linear-gradient(var(--lap), var(--bad)); }
   .brand span { color: var(--lap); }
+  .session { display: grid; margin-right: auto; padding-left: 16px; border-left: 1px solid var(--border); }
+  .session input { background: none; border: 0; padding: 0; font: 600 15px var(--display); color: var(--ink); width: 260px; }
+  .session input::placeholder { color: var(--ink3); }
+  .session input:focus { outline: none; box-shadow: 0 1px 0 var(--lap); }
+  .session small { color: var(--ink2); font-size: 12px; }
   label.pick { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; }
-  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-  select, input, textarea, button { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  select, input, textarea, button {
+    font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--border);
+    border-radius: 9px; padding: 6px 10px; transition: border-color .2s var(--ease), background .2s var(--ease);
+  }
+  select:hover, button:hover, textarea:hover { border-color: rgba(255,255,255,0.18); }
+  select:focus, textarea:focus, input:focus { outline: none; border-color: var(--lap); }
+  header select { max-width: 300px; }
   button { cursor: pointer; }
   button.primary { background: var(--lap); border-color: var(--lap); color: #fff; font-weight: 600; }
-  button:disabled { opacity: .5; cursor: default; }
-  main { padding: 16px 20px; display: grid; gap: 16px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  header { flex-wrap: wrap; }
-  header select { max-width: 320px; }
-  @media (max-width: 1100px) { .row { grid-template-columns: 1fr; } #map { height: 420px; } }
-  .tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-  .tile { padding: 12px 14px; }
-  .tile .k { color: var(--ink2); font-size: 12px; }
-  .tile .v { font-size: 22px; font-weight: 600; margin-top: 4px; }
-  .tile .s { color: var(--ink2); font-size: 12px; margin-top: 2px; }
-  .row { display: grid; grid-template-columns: minmax(360px, 2fr) 3fr; gap: 16px; }
-  .card { padding: 12px 14px; position: relative; }
-  .card h2 { margin: 0; font-size: 13px; font-weight: 600; }
-  .card .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-  .card .bar .hint { color: var(--ink2); font-size: 12px; margin-left: auto; }
-  .seg { display: inline-flex; background: var(--raised); border-radius: 8px; padding: 2px; }
-  .seg button { border: 0; background: none; padding: 4px 10px; color: var(--ink2); }
-  .seg button.on { background: var(--surface); color: var(--ink); }
-  canvas { display: block; width: 100%; }
-  #map { height: 520px; }
-  #stack { height: 600px; cursor: crosshair; }
+  button.primary:hover { background: #4a9af0; }
+  button:disabled { opacity: .45; cursor: default; }
+
+  /* ---------- layout ---------- */
+  main { padding: 18px 24px 28px; display: grid; gap: 16px; max-width: 1800px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: minmax(360px, 2fr) 3fr; grid-template-rows: auto 1fr; gap: 16px; }
+  .map-card { grid-column: 1; grid-row: 1; }
+  .laps-card { grid-column: 1; grid-row: 2; }
+  .tele-card { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; }
+  @media (max-width: 1100px) {
+    .grid { grid-template-columns: 1fr; }
+    .map-card, .laps-card, .tele-card { grid-column: 1; grid-row: auto; }
+    #map { height: 380px; }
+  }
+
+  .card, .tile {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0.008)), var(--surface);
+    border: 1px solid var(--border); border-radius: 14px; backdrop-filter: blur(12px);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 32px rgba(0,0,0,0.35);
+  }
+  .card { padding: 14px 16px; position: relative; }
+  .card h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
+  .card .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; min-height: 28px; }
+  .card .bar .hint { color: var(--ink3); font-size: 12px; margin-left: auto; }
+
+  /* ---------- tiles ---------- */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { padding: 14px 16px; position: relative; overflow: hidden; transition: transform .25s var(--ease), border-color .25s var(--ease); }
+  .tile .k { color: var(--ink2); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+  .tile .v { font: 600 26px var(--display); font-variant-numeric: tabular-nums; margin-top: 6px; letter-spacing: -.3px; }
+  .tile .v small { font-size: 14px; color: var(--ink2); font-weight: 500; margin-left: 2px; }
+  .tile .s { color: var(--ink2); font-size: 12px; margin-top: 4px; display: flex; gap: 6px; align-items: center; }
+  .tile.accent::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--c, var(--ink3)); }
+  .tile.click { cursor: pointer; }
+  .tile.click:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.18); }
+  .chip { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.06); font-variant-numeric: tabular-nums; }
+  .chip.up { color: var(--good); background: rgba(83,197,86,0.12); }
+  .chip.down { color: var(--bad); background: rgba(235,98,99,0.12); }
+
+  /* ---------- map and chart ---------- */
+  .seg { display: inline-flex; background: var(--raised); border-radius: 9px; padding: 2px; border: 1px solid var(--border); }
+  .seg button { border: 0; background: none; padding: 4px 10px; color: var(--ink2); border-radius: 7px; }
+  .seg button.on { background: #2e2e2e; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  canvas { display: block; width: 100%; transition: opacity .3s var(--ease); }
+  canvas.dim { opacity: .35; }
+  #map { height: 440px; }
+  #stack { flex: 1; min-height: 640px; cursor: crosshair; }
   .legend { display: flex; gap: 14px; color: var(--ink2); font-size: 12px; align-items: center; }
   .ramp { width: 90px; height: 8px; border-radius: 4px; display: inline-block; }
-  #tip { position: absolute; pointer-events: none; background: #0b0b0bee; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; min-width: 170px; }
+  #tip {
+    position: absolute; pointer-events: none; background: rgba(11,11,11,0.88); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: none; min-width: 180px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.5);
+  }
+  #tip .d { font: 600 13px var(--display); margin-bottom: 4px; }
   #tip table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   #tip td { padding: 1px 0 1px 10px; text-align: right; }
   #tip td:first-child { text-align: left; padding-left: 0; color: var(--ink2); }
+
+  /* ---------- lap list ---------- */
+  #laps { display: grid; gap: 4px; }
+  .lrow {
+    display: grid; grid-template-columns: 54px 82px 70px 1fr 54px; align-items: center; gap: 10px;
+    padding: 7px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; position: relative;
+    transition: background .2s var(--ease), border-color .2s var(--ease);
+  }
+  .lrow:hover { background: rgba(255,255,255,0.04); }
+  .lrow.is-lap { border-color: rgba(51,140,237,0.5); background: rgba(51,140,237,0.08); }
+  .lrow.is-ref { border-color: rgba(231,102,36,0.5); background: rgba(231,102,36,0.07); }
+  .lrow .n { color: var(--ink2); font-size: 12px; }
+  .lrow .t { font: 600 14px var(--display); font-variant-numeric: tabular-nums; }
+  .lrow .g { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .lrow .b { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.05); overflow: hidden; }
+  .lrow .b i { display: block; height: 100%; border-radius: 3px; background: var(--bad); transition: width .5s var(--ease); }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 5px; text-align: center; letter-spacing: .04em; }
+  .tag.best { color: var(--good); background: rgba(83,197,86,0.12); }
+  .tag.inv { color: var(--bad); background: rgba(235,98,99,0.12); }
+
+  /* ---------- zones ---------- */
+  .empty { color: var(--ink2); font-size: 13px; line-height: 1.6; padding: 6px 0; }
+  .empty code, #answer code { background: var(--raised); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+  table.zones { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  table.zones th { text-align: right; color: var(--ink2); font-weight: 500; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+  table.zones td { text-align: right; padding: 7px 10px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  table.zones th:first-child, table.zones td:first-child { text-align: left; }
+  table.zones tr.go { cursor: pointer; }
+  table.zones tr.go:hover td { background: rgba(255,255,255,0.04); }
+  table.zones tr.sel td { background: rgba(51,140,237,0.10); }
+  table.zones td.why { text-align: left; color: var(--ink); max-width: 360px; }
+  table.zones th:nth-child(5) { text-align: left; }
+  table.zones td.t { font: 600 13px var(--display); font-variant-numeric: tabular-nums; }
+  td.t.bad { color: var(--bad); } td.t.good { color: var(--lap); }
+  table.zones td:not(.why) { white-space: nowrap; }
+  .vs { display: block; color: var(--ref); font-size: 11px; opacity: .85; }
+  .zno { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px;
+    background: #5a5a5a; color: #fff; font: 600 11px var(--display); }
+  .zno.bad { background: var(--bad); } .zno.good { background: var(--lap); }
+  .lbar { position: relative; display: block; width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.05); }
+  .lbar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
+  .lbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #5a5a5a; }
+  .lbar i.bad { background: var(--bad); } .lbar i.good { background: var(--lap); }
+
+  /* ---------- AI ---------- */
   .ai .controls { display: flex; gap: 10px; align-items: flex-start; }
-  .ai textarea { flex: 1; min-height: 56px; resize: vertical; }
-  #answer { margin-top: 12px; line-height: 1.5; color: var(--ink); max-width: 980px; }
-  #answer h4 { margin: 14px 0 4px; font-size: 14px; }
-  #answer:empty::before { content: "Select a lap and a reference, then ask the engineer."; color: var(--ink2); }
+  .ai textarea { flex: 1; min-height: 56px; resize: vertical; line-height: 1.5; }
+  #answer { margin-top: 12px; line-height: 1.6; color: var(--ink); max-width: 980px; }
+  #answer h4 { margin: 14px 0 4px; font: 600 15px var(--display); }
+  #answer p { margin: 0 0 10px; }
+  #answer ul, #answer ol { margin: 0 0 10px; padding-left: 22px; }
+  #answer li { margin: 3px 0; }
+  #answer li::marker { color: var(--ink3); }
+  #answer b { color: #fff; font-weight: 600; }
+  #answer table.md { border-collapse: collapse; margin: 4px 0 12px; font-size: 13px; }
+  #answer table.md th, #answer table.md td { padding: 5px 12px 5px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  #answer table.md th { color: var(--ink3); font-weight: 500; }
+  #aiMeta { margin-top: 8px; font-variant-numeric: tabular-nums; }
+  #answer:empty::before { content: "Select a lap and a reference, then ask the engineer."; color: var(--ink3); }
   .muted { color: var(--ink2); font-size: 12px; }
-  dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 12px; width: 460px; }
-  dialog::backdrop { background: #000a; }
+  .keys { color: var(--ink3); font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  kbd { font: 11px var(--display); background: var(--raised); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--ink2); }
+
+  dialog { background: #191919; color: var(--ink); border: 1px solid var(--border); border-radius: 14px; width: 460px; box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+  dialog[open] { animation: pop .25s var(--ease); }
+  dialog::backdrop { background: rgba(0,0,0,0.6); backdrop-filter: blur(3px); }
   dialog .f { display: grid; gap: 4px; margin: 12px 0; }
   dialog .f span { color: var(--ink2); font-size: 12px; }
   dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  button.small { padding: 3px 9px; font-size: 12px; }
+  .card .bar .hint + button.small { margin-left: 0; }
+
+  /* ---------- corner dialog ---------- */
+  dialog#corner { width: min(1500px, 96vw); height: min(900px, 94vh); padding: 14px 18px; display: none; flex-direction: column; gap: 8px; }
+  dialog#corner[open] { display: flex; }
+  .chead { display: flex; align-items: center; gap: 12px; }
+  #cHead { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+  #cHead h3 { margin: 0; font: 600 17px var(--display); }
+  #cHead .t { font: 600 15px var(--display); } #cHead .t.bad { color: var(--bad); } #cHead .t.good { color: var(--lap); }
+  .cwhy { margin: 0; color: var(--ink2); font-size: 13px; }
+  .cbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+  .c3d { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #121212; }
+  #c3d { width: 100%; height: 100%; cursor: grab; }
+  #cstack { height: 100%; cursor: crosshair; }
+  .cload { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
+  .cload[hidden] { display: none; }
+  .chint { position: absolute; left: 10px; bottom: 8px; color: var(--ink3); font-size: 11px; pointer-events: none; }
+  .cfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  dialog#corner { overflow-x: hidden; }
+  #cPlay { width: 96px; }
+  #cScrub { flex: 1; accent-color: var(--lap); padding: 0; }
+  .cread { display: flex; align-items: center; gap: 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .cread b { font-size: 15px; min-width: 64px; }
+  .cread table { border-collapse: collapse; }
+  .cread th { color: var(--ink3); font-weight: 500; text-align: right; padding: 0 8px; }
+  .cread td { text-align: right; padding: 0 8px; white-space: nowrap; }
+  .cread td:first-child { text-align: left; }
+  .gapm { display: grid; font: 600 13px var(--display); min-width: 190px; }
+  .gapm small { font: 400 11px Inter, system-ui, sans-serif; color: var(--ink2); }
+  .gapm.bad { color: var(--bad); } .gapm.good { color: var(--lap); }
+  @media (max-width: 1000px) { .cbody { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } .cfoot { flex-wrap: wrap; } }
+
+  /* ---------- motion ---------- */
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  main > *, .grid > * { animation: rise .5s var(--ease) both; }
+  .grid > :nth-child(2) { animation-delay: .06s; } .grid > :nth-child(3) { animation-delay: .12s; }
+  .skel { color: transparent !important; border-radius: 6px;
+    background: linear-gradient(90deg, #1d1d1d 0%, #2a2a2a 50%, #1d1d1d 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">Brake<span>Lab</span></div>
+  <div class="session">
+    <input id="track" placeholder="Name this session, e.g. Australia" title="Session name (saved in this browser)">
+    <small id="when">Loading…</small>
+  </div>
   <label class="pick"><i class="swatch" style="background:var(--lap)"></i>Lap <select id="lapSel"></select></label>
   <label class="pick"><i class="swatch" style="background:var(--ref)"></i>Reference <select id="refSel"></select></label>
-  <button id="settingsBtn" title="AI settings">AI settings</button>
+  <button id="settingsBtn">AI settings</button>
 </header>
 
 <main>
   <section class="tiles" id="tiles"></section>
 
-  <section class="row">
-    <div class="card">
+  <section class="card">
+    <div class="bar"><h2>Braking zones</h2><span class="hint" id="zonesHint"></span><button id="zonesMore" class="small" hidden></button></div>
+    <div id="zones"></div>
+  </section>
+
+  <section class="grid">
+    <div class="card map-card">
       <div class="bar">
         <h2>Track</h2>
         <div class="seg" id="mapMode">
@@ -84,11 +256,11 @@
           <button data-m="speed">Speed</button>
         </div>
       </div>
-      <canvas id="map"></canvas>
+      <canvas id="map" class="skel"></canvas>
       <div class="legend" id="mapLegend"></div>
     </div>
 
-    <div class="card">
+    <div class="card tele-card">
       <div class="bar">
         <h2>Telemetry</h2>
         <div class="legend">
@@ -96,9 +268,15 @@
           <span><i class="swatch" style="background:var(--ref)"></i> Reference</span>
         </div>
         <span class="hint">Drag to zoom · double-click to reset</span>
+        <button id="view3d" class="small" hidden>3D view of this range</button>
       </div>
-      <canvas id="stack"></canvas>
+      <canvas id="stack" class="skel"></canvas>
       <div id="tip"></div>
+    </div>
+
+    <div class="card laps-card">
+      <div class="bar"><h2>Laps</h2><span class="hint">Click: lap · Shift+click: reference</span></div>
+      <div id="laps"></div>
     </div>
   </section>
 
@@ -113,11 +291,19 @@
       <button class="primary" id="askBtn">Analyse</button>
     </div>
     <div id="answer"></div>
+    <div class="hint" id="aiMeta"></div>
   </section>
+
+  <footer class="keys">
+    <span><kbd>↑</kbd> <kbd>↓</kbd> previous / next lap</span>
+    <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> map mode</span>
+    <span><kbd>L</kbd> largest loss in 3D</span>
+    <span><kbd>0</kbd> reset zoom</span>
+  </footer>
 </main>
 
 <dialog id="settings">
-  <h2 style="margin:0;font-size:16px">AI settings</h2>
+  <h2 style="margin:0;font:600 17px var(--display)">AI settings</h2>
   <p class="muted">The keys stay in this browser (localStorage for this local page). The page sends a key only to its own provider.</p>
   <label class="f"><span>Anthropic API key</span><input id="keyAnthropic" type="password" autocomplete="off"></label>
   <label class="f"><span>OpenAI API key</span><input id="keyOpenai" type="password" autocomplete="off"></label>
@@ -129,6 +315,30 @@
   <div class="btns">
     <button id="loadModels">Load models</button>
     <button class="primary" id="saveSettings">Save</button>
+  </div>
+</dialog>
+
+<dialog id="corner">
+  <div class="chead">
+    <div id="cHead"></div>
+    <div class="seg" id="cMode" title="Height of the curtain above each line">
+      <button data-k="brake" class="on">Brake</button><button data-k="throttle">Throttle</button><button data-k="speed">Speed</button>
+    </div>
+    <button id="cClose">Close</button>
+  </div>
+  <p class="cwhy" id="cWhy"></p>
+  <div class="cbody">
+    <div class="c3d">
+      <canvas id="c3d"></canvas>
+      <div class="cload" id="cLoad"></div>
+      <div class="chint">Drag: rotate · right-drag: move · wheel: zoom · curtain height = the selected input</div>
+    </div>
+    <canvas id="cstack"></canvas>
+  </div>
+  <div class="cfoot">
+    <button id="cPlay" class="primary">▶ Play</button>
+    <input type="range" id="cScrub">
+    <div class="cread" id="cRead"></div>
   </div>
 </dialog>
 

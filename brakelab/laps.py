@@ -36,7 +36,7 @@ def make_laps(bin_path):
 			if temp_lap_number < lap_num:
 				times[temp_lap_number] = last_lap["m_lastLapTimeInMS"]
 
-			csv_row = [last_lap["m_lapDistance"], last_motion["m_worldPositionX"], last_motion["m_worldPositionZ"],telemetry["m_speed"], telemetry["m_throttle"], telemetry["m_brake"], telemetry["m_steer"], telemetry["m_gear"], telemetry["m_engineRPM"]]
+			csv_row = [last_lap["m_lapDistance"], last_motion["m_worldPositionX"],last_motion["m_worldPositionY"], last_motion["m_worldPositionZ"],telemetry["m_speed"], telemetry["m_throttle"], telemetry["m_brake"], telemetry["m_steer"], telemetry["m_gear"], telemetry["m_engineRPM"]]
 			laps.setdefault(lap_num, []).append(csv_row)
 
 
@@ -58,7 +58,7 @@ def write_laps(name, laps, flags, times):
 			file_name = f"{name}_Lap_{key:02d}.csv"
 			with open(LAPS_UPLOAD_FOLDER / file_name, "w", newline="") as lap_file:
 				w = csv.writer(lap_file)
-				w.writerow(["lap_distance", "x", "z", "speed", "throttle", "brake", "steer", "gear", "rpm"])
+				w.writerow(["lap_distance", "x","y", "z", "speed", "throttle", "brake", "steer", "gear", "rpm"])
 				w.writerows(laps[key])
 
 			
