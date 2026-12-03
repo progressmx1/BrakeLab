@@ -88,7 +88,9 @@ function pairZones(lap, ref) {
   const used = new Set(), pairs = [];
   for (const z of lap.zones) {
     const r = ref.zones.filter(r => !used.has(r)).sort((a, b) => Math.abs(a.start_m - z.start_m) - Math.abs(b.start_m - z.start_m))[0];
-    const ok = r && Math.abs(r.start_m - z.start_m) <= 50;
+    // Same corner: brake points within 50 m, or the two zones overlap in distance
+    // (a much earlier brake point is still the same corner).
+    const ok = r && (Math.abs(r.start_m - z.start_m) <= 50 || (r.start_m <= z.end_m && z.start_m <= r.end_m));
     if (ok) used.add(r);
     pairs.push({ lap: z, ref: ok ? r : null });
   }
@@ -355,9 +357,11 @@ function drawMap() {
   ctx.textAlign = 'left'; ctx.font = FONT;
 
   // Cursor: both cars at the same lap distance, with a halo.
-  if (state.cur != null) {
-    for (const [L, col] of [[ref, C.ref], [lap, C.lap]]) {
-      const x = px(valAt(L, 'x', state.cur)), y = py(valAt(L, 'z', state.cur));
+  // In the replay each car is where it is at the same lap time.
+  const R = state.replay;
+  if (state.cur != null || R) {
+    for (const [L, col, d] of [[ref, C.ref, R ? R.dRef : state.cur], [lap, C.lap, R ? R.dLap : state.cur]]) {
+      const x = px(valAt(L, 'x', d)), y = py(valAt(L, 'z', d));
       ctx.fillStyle = col; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
       ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); ctx.stroke();
     }
@@ -372,7 +376,7 @@ function drawMap() {
 }
 
 $('map').addEventListener('mousemove', e => {
-  if (!mapXf) return;
+  if (!mapXf || state.replay) return;
   const r = e.target.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, L = state.lap;
   let best = 0, bd = Infinity;
   for (let i = 0; i < L.n; i += 2) { const dd = (mapXf.px(L.x[i]) - mx) ** 2 + (mapXf.py(L.z[i]) - my) ** 2; if (dd < bd) { bd = dd; best = i; } }
@@ -384,9 +388,9 @@ $('map').addEventListener('click', e => {
   const p = state.pairs.find(p => (p.mx - mx) ** 2 + (p.my - my) ** 2 < 144);
   // A zone marker opens that zone; any other point of the track opens 400 m around it.
   if (p) openZone(p);
-  else if (state.cur != null) openSection(state.cur - 150, state.cur + 250);
+  else if (state.cur != null && !state.replay) openSection(state.cur - 150, state.cur + 250);
 });
-$('map').addEventListener('mouseleave', () => { state.cur = null; drawAll(false); });
+$('map').addEventListener('mouseleave', () => { if (state.replay) return; state.cur = null; drawAll(false); });
 
 // ---------- telemetry stack ----------
 
@@ -547,6 +551,7 @@ function openSection(a, b) {
 
 async function openCorner(view) {
   const { lap, ref } = state, id = ++openId;
+  if (state.replay) pauseReplay();
   state.view = view; state.cur = Math.max(view.start, view.a);
   $('cHead').innerHTML = view.head; $('cWhy').textContent = view.why;
   $('cScrub').min = view.a; $('cScrub').max = view.b; $('cScrub').step = 1;
@@ -617,9 +622,133 @@ $('cMode').addEventListener('click', e => {
 });
 $('cClose').addEventListener('click', () => cdlg.close());
 // The close event comes later as its own task: ignore it if the dialog opened again since.
-cdlg.addEventListener('close', () => { if (cdlg.open) return; stop(); openId++; state.view = null; state.cur = null; drawAll(false); });
+cdlg.addEventListener('close', () => {
+  if (cdlg.open) return;
+  stop(); openId++; state.view = null; state.cur = null;
+  if (state.replay) drawReplay(); else drawAll(false);
+});
 addEventListener('resize', () => { if (state.view) drawCorner(); });
 $('view3d').addEventListener('click', () => { const [a, b] = xRange(); openSection(a, b); });
+
+// ---------- replay ----------
+
+// What to do differently in one zone, from the same numbers and limits as zoneWhy.
+// These are rules from the numbers, not proof of the cause: the 3D view shows the detail.
+function zoneTips({ lap: z, ref: r }) {
+  if (!r) return ['Try this corner without the brake: the reference does not brake here.'];
+  if (!z) return ['The reference brakes here and you do not. Compare the line and the exit speed in 3D.'];
+  const t = [], db = z.start_m - r.start_m;
+  if (db <= -8) t.push(`Brake about ${Math.round(-db)} m later, at ${r.start_m.toFixed(0)} m.`);
+  else if (db >= 8) t.push(`Brake about ${Math.round(db)} m earlier, at ${r.start_m.toFixed(0)} m.`);
+  if (z.peak_brake - r.peak_brake >= 0.1) t.push(`Use less peak pressure: about ${pct(r.peak_brake)}, not ${pct(z.peak_brake)}.`);
+  else if (r.peak_brake - z.peak_brake >= 0.1) t.push(`Brake harder at the start: about ${pct(r.peak_brake)}, not ${pct(z.peak_brake)}.`);
+  if (z.release_m < r.release_m / 2 && r.release_m > 4) t.push(`Release the brake slowly, over about ${r.release_m.toFixed(0)} m, not ${z.release_m.toFixed(1)} m.`);
+  else if (z.release_m > r.release_m * 2 && z.release_m > 4) t.push(`Release the brake sooner: the reference needs ${r.release_m.toFixed(0)} m.`);
+  const dv = r.min_speed - z.min_speed, dx = r.exit_speed - z.exit_speed;
+  if (dv >= 3) t.push(`Carry about ${dv.toFixed(0)} km/h more to the apex (${r.min_speed.toFixed(0)} km/h).`);
+  if (dx >= 3) t.push(`Get to full throttle earlier: your exit is ${dx.toFixed(0)} km/h slower.`);
+  return t;
+}
+
+const zStart = p => (p.lap || p.ref).start_m;
+const COACH_AHEAD = 150;   // the coach shows a zone from 150 m before its brake point
+
+function startReplay() {
+  if (state.replay) return;
+  state.replay = { t: 0, raf: 0, speed: state.replaySpeed || 1, stopped: new Set(), shown: null };
+  $('replayBar').hidden = false; $('coach').hidden = false; $('mapLegend').hidden = true;
+  $('replayBtn').textContent = 'Exit replay';
+  $('rScrub').max = state.lap.t[state.lap.n - 1];
+  drawReplay();
+}
+function exitReplay() {
+  if (!state.replay) return;
+  pauseReplay(); state.replay = null;
+  $('replayBar').hidden = true; $('coach').hidden = true; $('mapLegend').hidden = false;
+  $('replayBtn').textContent = '▶ Replay lap';
+  state.range = null; state.cur = null; drawAll(false);
+}
+function pauseReplay() {
+  const R = state.replay; if (!R) return;
+  cancelAnimationFrame(R.raf); R.raf = 0; $('rPlay').textContent = '▶';
+}
+function playReplay() {
+  const R = state.replay, end = state.lap.t[state.lap.n - 1];
+  if (R.raf) { pauseReplay(); return; }
+  if (R.t >= end) { R.t = 0; R.stopped.clear(); }
+  let last = performance.now();
+  $('rPlay').textContent = '❚❚';
+  const step = now => {
+    R.t = Math.min(R.t + (now - last) / 1000 * R.speed, end); last = now;
+    const p = drawReplay();
+    if (R.t >= end) { pauseReplay(); return; }
+    // Stop once before each zone that loses 0.05 s or more, so the hints can be read.
+    if (p && p.loss >= 0.05 && $('rStop').checked && !R.stopped.has(p)) { R.stopped.add(p); pauseReplay(); return; }
+    R.raf = requestAnimationFrame(step);
+  };
+  R.raf = requestAnimationFrame(step);
+}
+
+// Places both cars at replay time R.t, moves the chart with your car, updates the coach.
+// Returns the zone the coach shows, or null.
+function drawReplay() {
+  const R = state.replay, { lap, ref } = state;
+  R.dLap = dAtTime(lap, R.t);
+  R.dRef = dAtTime(ref, Math.min(R.t, ref.t[ref.n - 1]));
+  state.cur = R.dLap;
+  state.range = [Math.max(R.dLap - 300, 0), Math.min(R.dLap + 500, lap.d[lap.n - 1])];
+  drawMap(); drawStack();
+  $('rScrub').value = R.t;
+  $('rTime').textContent = `${fmtTime(R.t * 1000)} / ${fmtTime(lap.entry.ms)}`;
+
+  const gap = valAt(lap, 'delta', R.dLap), ahead = R.dRef - R.dLap;
+  $('coachLive').innerHTML = `<span>Gap <b class="${gap > 0.005 ? 'bad' : gap < -0.005 ? 'good' : ''}">${fmtGap(gap)} s</b></span>
+    <span>Reference <b>${Math.abs(ahead).toFixed(0)} m</b> ${ahead >= 0 ? 'ahead' : 'behind'}</span>`;
+
+  const p = state.pairs.find(p => R.dLap >= zStart(p) - COACH_AHEAD && R.dLap <= p.b) || null;
+  const key = p ? state.pairs.indexOf(p) : `next${state.pairs.filter(q => zStart(q) - COACH_AHEAD > R.dLap).length}`;
+  if (key !== R.shown) {   // rebuild only when the zone changes, so the buttons stay clickable
+    R.shown = key;
+    $('coachZone').innerHTML = p ? coachCard(p) : coachNext(R.dLap);
+  }
+  return p;
+}
+
+function coachCard(p) {
+  const cls = p.loss > 0.02 ? 'bad' : p.loss < -0.02 ? 'good' : '', tips = zoneTips(p);
+  const head = `<div class="ch"><span class="zno ${cls}">${zoneNo(p)}</span><b>Zone ${zoneNo(p)} · ${zStart(p).toFixed(0)} m</b>
+    <span class="t ${cls}">${p.loss >= 0 ? '+' : '−'}${Math.abs(p.loss).toFixed(3)} s</span>
+    <button class="small" data-open="${state.pairs.indexOf(p)}">Open in 3D</button></div>`;
+  if (p.loss < -0.02) return `${head}<p>You gain time here. Do the same again.</p>`;
+  if (p.loss <= 0.02) return `${head}<p>About the same as the reference.</p>`;
+  return `${head}${tips.length ? `<ul>${tips.map(t => `<li>${t}</li>`).join('')}</ul>`
+    : '<p>The zone numbers are close; the time is in the line or the exit. Open the 3D view.</p>'}`;
+}
+function coachNext(d) {
+  const next = state.pairs.filter(p => zStart(p) - COACH_AHEAD > d).sort((a, b) => zStart(a) - zStart(b))[0];
+  return next ? `<p class="muted">Next: zone ${zoneNo(next)} in ${Math.round(zStart(next) - d)} m
+    (${next.loss >= 0 ? '+' : '−'}${Math.abs(next.loss).toFixed(3)} s)</p>` : '<p class="muted">No more braking zones on this lap.</p>';
+}
+
+$('replayBtn').addEventListener('click', () => state.replay ? exitReplay() : startReplay());
+$('rPlay').addEventListener('click', playReplay);
+$('rScrub').addEventListener('input', () => {
+  const R = state.replay; pauseReplay();
+  R.t = +$('rScrub').value;
+  // Zones before the new position count as seen, so the replay does not stop at them again.
+  const d = dAtTime(state.lap, R.t);
+  R.stopped = new Set(state.pairs.filter(p => zStart(p) - COACH_AHEAD <= d));
+  drawReplay();
+});
+$('rSpeed').addEventListener('click', e => {
+  const s = +e.target.dataset.s; if (!s) return;
+  state.replaySpeed = s; if (state.replay) state.replay.speed = s;
+  [...$('rSpeed').children].forEach(b => b.classList.toggle('on', b === e.target));
+});
+$('coachZone').addEventListener('click', e => {
+  const b = e.target.closest('[data-open]');
+  if (b) openZone(state.pairs[+b.dataset.open]);
+});
 
 // ---------- AI engineer ----------
 
@@ -738,12 +867,16 @@ function options(sel, chosen) {
 }
 
 async function select(lapFile, refFile) {
+  exitReplay();
   const find = f => state.entries.find(e => e.file === f);
   const canvases = [$('map'), $('stack')];
   canvases.forEach(c => c.classList.add('dim'));
-  [state.lap, state.ref] = await Promise.all([loadLap(find(lapFile)), loadLap(find(refFile))]);
-  [state.lap.zones, state.ref.zones] = await Promise.all([loadZones(state.lap.entry), loadZones(state.ref.entry)]);
-  computeDelta(state.lap, state.ref);
+  // Set state.lap and state.ref only when they are complete: a redraw (for example when the
+  // fonts load) can come while the files load, and the map needs the delta.
+  const [lap, ref] = await Promise.all([loadLap(find(lapFile)), loadLap(find(refFile))]);
+  [lap.zones, ref.zones] = await Promise.all([loadZones(lap.entry), loadZones(ref.entry)]);
+  computeDelta(lap, ref);
+  state.lap = lap; state.ref = ref;
   state.pairs = pairZones(state.lap, state.ref); state.zone = null;
   state.range = null; state.cur = null;
   canvases.forEach(c => c.classList.remove('skel'));
@@ -780,6 +913,9 @@ addEventListener('keydown', e => {
     1: () => setMapMode('delta'), 2: () => setMapMode('brake'), 3: () => setMapMode('speed'),
     l: () => openZone(worstZone()), L: () => openZone(worstZone()),
     0: () => { state.range = null; state.zone = null; drawZones(); drawAll(false); },
+    r: () => state.replay ? exitReplay() : startReplay(), R: () => state.replay ? exitReplay() : startReplay(),
+    // Space plays only in the replay, so it still scrolls the page at other times.
+    ...(state.replay ? { ' ': playReplay } : {}),
   };
   if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
 });

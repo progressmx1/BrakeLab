@@ -20,6 +20,7 @@
     font: 14px "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* hidden wins over display: flex or grid */
   body {
     margin: 0; color: var(--ink); min-height: 100vh;
     background:
@@ -185,6 +186,23 @@
   button.small { padding: 3px 9px; font-size: 12px; }
   .card .bar .hint + button.small { margin-left: 0; }
 
+  /* ---------- replay ---------- */
+  .card .bar .push { margin-left: auto; }
+  .rbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+  #rPlay { width: 40px; padding: 5px 0; }
+  #rScrub { flex: 1; min-width: 140px; accent-color: var(--lap); padding: 0; }
+  #rTime { color: var(--ink2); font-size: 12px; }
+  .chk { display: flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 12px; }
+  .chk input { accent-color: var(--lap); }
+  .coach { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: rgba(255,255,255,0.02); font-size: 13px; min-height: 92px; }
+  .clive { display: flex; gap: 18px; color: var(--ink2); font-size: 12px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+  .clive b { color: var(--ink); font-family: var(--display); } .clive b.bad { color: var(--bad); } .clive b.good { color: var(--lap); }
+  .coach .ch { display: flex; align-items: center; gap: 8px; }
+  .coach .ch .t { font: 600 13px var(--display); } .coach .ch .t.bad { color: var(--bad); } .coach .ch .t.good { color: var(--lap); }
+  .coach .ch button { margin-left: auto; }
+  .coach ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.55; }
+  .coach p { margin: 6px 0 0; }
+
   /* ---------- corner dialog ---------- */
   dialog#corner { width: min(1500px, 96vw); height: min(900px, 94vh); padding: 14px 18px; display: none; flex-direction: column; gap: 8px; }
   dialog#corner[open] { display: flex; }
@@ -198,7 +216,7 @@
   #c3d { width: 100%; height: 100%; cursor: grab; }
   #cstack { height: 100%; cursor: crosshair; }
   .cload { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink2); padding: 20px; text-align: center; }
-  .cload[hidden] { display: none; }
+
   .chint { position: absolute; left: 10px; bottom: 8px; color: var(--ink3); font-size: 11px; pointer-events: none; }
   .cfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
   dialog#corner { overflow-x: hidden; }
@@ -255,9 +273,21 @@
           <button data-m="brake">Brake</button>
           <button data-m="speed">Speed</button>
         </div>
+        <button id="replayBtn" class="small push">▶ Replay lap</button>
       </div>
       <canvas id="map" class="skel"></canvas>
       <div class="legend" id="mapLegend"></div>
+      <div class="rbar" id="replayBar" hidden>
+        <button id="rPlay" class="primary">▶</button>
+        <input type="range" id="rScrub" min="0" step="0.01" value="0">
+        <span id="rTime" class="num"></span>
+        <div class="seg" id="rSpeed"><button data-s="0.5">½×</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+        <label class="chk"><input type="checkbox" id="rStop" checked> Stop at losses of 0.05 s or more</label>
+      </div>
+      <div class="coach" id="coach" hidden>
+        <div class="clive" id="coachLive"></div>
+        <div id="coachZone"></div>
+      </div>
     </div>
 
     <div class="card tele-card">
@@ -299,6 +329,7 @@
     <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> map mode</span>
     <span><kbd>L</kbd> largest loss in 3D</span>
     <span><kbd>0</kbd> reset zoom</span>
+    <span><kbd>R</kbd> replay · <kbd>Space</kbd> play / pause</span>
   </footer>
 </main>
 
